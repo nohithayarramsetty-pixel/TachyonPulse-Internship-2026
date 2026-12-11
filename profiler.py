@@ -1,4 +1,5 @@
 
+
 """
 TachyonPulse - Profiler Engine
 
@@ -9,8 +10,12 @@ Python 3.15 sampling profiler.
 import subprocess
 import sys
 
-
-def attach_to_process(pid: int, duration: int = 10):
+def attach_to_process(
+    pid: int,
+    duration: int = 10,
+    flamegraph: bool = False,
+    output_file: str = "first_profile.html",
+):
     """Attach Tachyon to a running Python process."""
 
     if pid <= 0:
@@ -28,8 +33,16 @@ def attach_to_process(pid: int, duration: int = 10):
         str(duration),
         "--all-threads",
         "--realtime-stats",
-        str(pid),
     ]
+
+    if flamegraph:
+        command.extend([
+            "--flamegraph",
+            "-o",
+            output_file,
+        ])
+
+    command.append(str(pid))
 
     print(f"Starting profiler for PID {pid}...")
 
