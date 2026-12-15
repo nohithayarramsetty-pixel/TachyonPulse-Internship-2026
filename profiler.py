@@ -1,30 +1,35 @@
 
 """
 TachyonPulse - Profiler Engine
+Supports standard and async-aware profiling.
 Includes input validation and error handling.
 """
 
 import subprocess
 import sys
 
+
 def attach_to_process(
     pid: int,
     duration: int = 10,
     flamegraph: bool = False,
     output_file: str = "first_profile.html",
+    async_aware: bool = False,
+    async_mode: str = "all",
 ):
     """Attach the profiler to a running Python process."""
 
-    # Validate process ID
     if pid <= 0:
         raise ValueError("PID must be a positive integer.")
 
-    # Validate profiling duration
     if duration <= 0:
         raise ValueError("Duration must be greater than zero.")
 
     if flamegraph and not output_file.strip():
         raise ValueError("Output filename cannot be empty.")
+
+    if async_mode not in ("running", "all"):
+        raise ValueError("Async mode must be 'running' or 'all'.")
 
     command = [
         sys.executable,
@@ -33,9 +38,17 @@ def attach_to_process(
         "attach",
         "-d",
         str(duration),
-        "--all-threads",
         "--realtime-stats",
     ]
+
+    if async_aware:
+        command.extend([
+            "--async-aware",
+            "--async-mode",
+            async_mode,
+        ])
+    else:
+        command.append("--all-threads")
 
     if flamegraph:
         command.extend([
@@ -47,6 +60,9 @@ def attach_to_process(
     command.append(str(pid))
 
     print(f"Starting profiler for PID {pid}...")
+
+    if async_aware:
+        print(f"Async-aware profiling enabled: {async_mode}")
 
     try:
         result = subprocess.run(
@@ -85,4 +101,3 @@ def attach_to_process(
     except OSError as error:
         print(f"ERROR: Unable to start profiler: {error}")
         return 1
-

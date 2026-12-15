@@ -1,10 +1,12 @@
 
 """
 TachyonPulse - Command Line Interface
+Supports standard and async-aware profiling.
 """
 
 import argparse
 from profiler import attach_to_process
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -34,7 +36,20 @@ def main():
     parser.add_argument(
         "--output",
         default="first_profile.html",
-        help="Output HTML filename (default: first_profile.html)"
+        help="Output HTML filename"
+    )
+
+    parser.add_argument(
+        "--async-aware",
+        action="store_true",
+        help="Enable async-aware profiling"
+    )
+
+    parser.add_argument(
+        "--async-mode",
+        choices=["running", "all"],
+        default="all",
+        help="Async task mode: running or all (default: all)"
     )
 
     args = parser.parse_args()
@@ -49,11 +64,15 @@ def main():
             duration=args.duration,
             flamegraph=args.flamegraph,
             output_file=args.output,
+            async_aware=args.async_aware,
+            async_mode=args.async_mode,
         )
+
         return return_code
 
     except ValueError as error:
         parser.error(str(error))
+
 
 if __name__ == "__main__":
     main()
