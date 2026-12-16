@@ -16,6 +16,7 @@ def attach_to_process(
     output_file: str = "first_profile.html",
     async_aware: bool = False,
     async_mode: str = "all",
+    native: bool = False,
 ):
     """Attach the profiler to a running Python process."""
 
@@ -30,6 +31,10 @@ def attach_to_process(
 
     if async_mode not in ("running", "all"):
         raise ValueError("Async mode must be 'running' or 'all'.")
+    if native and async_aware:
+        raise ValueError("Native-code profiling is not supported with async-aware profiling.")
+    if native:
+        print("Native-code profiling enabled.")
 
     command = [
         sys.executable,
@@ -49,6 +54,8 @@ def attach_to_process(
         ])
     else:
         command.append("--all-threads")
+        if native:
+            command.append("--native")
 
     if flamegraph:
         command.extend([

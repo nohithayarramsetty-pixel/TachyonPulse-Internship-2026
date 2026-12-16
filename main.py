@@ -19,6 +19,11 @@ def main():
         required=True,
         help="Process ID to profile"
     )
+    parser.add_argument(
+       "--native",
+        action="store_true",
+        help="Include native-code frames in profiling",
+    )
 
     parser.add_argument(
         "--duration",
@@ -60,6 +65,7 @@ def main():
 
     try:
         return_code = attach_to_process(
+            native=args.native,
             pid=args.pid,
             duration=args.duration,
             flamegraph=args.flamegraph,
