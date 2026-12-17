@@ -45,6 +45,17 @@ def main():
     )
 
     parser.add_argument(
+        "--binary-output",
+        help="Save a binary baseline profile to this file"
+    )
+
+    parser.add_argument(
+        "--diff-baseline",
+        help="Generate a differential flamegraph using an existing baseline file"
+    )
+
+
+    parser.add_argument(
         "--async-aware",
         action="store_true",
         help="Enable async-aware profiling"
@@ -70,6 +81,8 @@ def main():
             duration=args.duration,
             flamegraph=args.flamegraph,
             output_file=args.output,
+            binary_output_file=args.binary_output,
+            diff_baseline=args.diff_baseline,
             async_aware=args.async_aware,
             async_mode=args.async_mode,
         )
