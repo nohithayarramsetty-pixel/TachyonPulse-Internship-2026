@@ -1,6 +1,8 @@
 
 import os
 import subprocess
+import asyncio
+from fastapi import WebSocket, WebSocketDisconnect
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -129,3 +131,20 @@ def start_profile(request: ProfileRequest):
             status_code=500,
             detail=f"Unable to start profiler: {error}"
         )
+@app.websocket("/ws/live")
+async def live_updates(websocket: WebSocket):
+    await websocket.accept()
+
+    try:
+        while True:
+            await websocket.send_json({
+                "status": "connected",
+                "service": "TachyonPulse",
+                "message": "Live monitoring is active",
+                "timestamp": datetime.now().isoformat()
+            })
+
+            await asyncio.sleep(2)
+
+    except WebSocketDisconnect:
+        print("WebSocket client disconnected.")

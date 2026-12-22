@@ -1,7 +1,29 @@
-
+import { useEffect, useState } from 'react'
 import './App.css'
 
 function App() {
+  const [connectionStatus, setConnectionStatus] = useState('Connecting...')
+  const [lastUpdate, setLastUpdate] = useState('--')
+
+  useEffect(() => {
+    const socket = new WebSocket('ws://127.0.0.1:8000/ws/live')
+
+    socket.onopen = () => setConnectionStatus('Connected')
+
+    socket.onmessage = (event) => {
+      const data = JSON.parse(event.data)
+      setLastUpdate(data.timestamp)
+    }
+
+    socket.onclose = () => setConnectionStatus('Disconnected')
+
+    socket.onerror = () => setConnectionStatus('Connection error')
+
+    return () => socket.close()
+  }, [])
+
+  
+    // Keep all your existing dashboard JSX here
   return (
     <div className="dashboard">
       <aside className="sidebar">
@@ -30,7 +52,7 @@ function App() {
           </div>
           <div className="connection">
             <span className="status-dot"></span>
-            System Online
+            {connectionStatus} 
           </div>
         </header>
 
@@ -114,6 +136,7 @@ function App() {
 
         <footer>
           TachyonPulse · Production Performance Profiler
+          <p>Last updated: {lastUpdate}</p>
         </footer>
       </main>
     </div>
