@@ -4,6 +4,9 @@ import './App.css'
 function App() {
   const [connectionStatus, setConnectionStatus] = useState('Connecting...')
   const [lastUpdate, setLastUpdate] = useState('--')
+  const [cpuUsage, setCpuUsage] = useState('--')
+  const [memoryUsage, setMemoryUsage] = useState('--')
+
 
   useEffect(() => {
     const socket = new WebSocket('ws://127.0.0.1:8000/ws/live')
@@ -13,6 +16,8 @@ function App() {
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data)
       setLastUpdate(data.timestamp)
+      setCpuUsage(data.cpu_percent.toFixed(1))
+      setMemoryUsage(data.memory_mb.toFixed(2))
     }
 
     socket.onclose = () => setConnectionStatus('Disconnected')
@@ -67,14 +72,14 @@ function App() {
         <section className="stats-grid">
           <div className="stat-card">
             <p>CPU Usage</p>
-            <h2>-- %</h2>
-            <span>Waiting for profiler data</span>
+            <h2>{cpuUsage} %</h2>
+            <span>Live system CPU usage</span>
           </div>
 
           <div className="stat-card">
             <p>Memory Usage</p>
-            <h2>-- MB</h2>
-            <span>Waiting for profiler data</span>
+            <h2>{memoryUsage} MB</h2>
+            <span>Live system memory usage</span>
           </div>
 
           <div className="stat-card">

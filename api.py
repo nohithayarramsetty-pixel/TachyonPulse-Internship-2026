@@ -2,10 +2,12 @@
 import os
 import subprocess
 import asyncio
+import psutil
 from fastapi import WebSocket, WebSocketDisconnect
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
+
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -137,10 +139,16 @@ async def live_updates(websocket: WebSocket):
 
     try:
         while True:
+            cpu_usage = psutil.cpu_percent(interval=None)
+            memory = psutil.virtual_memory()
+
             await websocket.send_json({
                 "status": "connected",
                 "service": "TachyonPulse",
-                "message": "Live monitoring is active",
+                "message": "Live system monitoring is active",
+                "cpu_percent": cpu_usage,
+                "memory_percent": memory.percent,
+                "memory_mb": round(memory.used / (1024 * 1024), 2),
                 "timestamp": datetime.now().isoformat()
             })
 
