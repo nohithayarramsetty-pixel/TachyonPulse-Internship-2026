@@ -1,36 +1,167 @@
+
 import { useEffect, useState } from 'react'
 import './App.css'
+
+const API_URL = 'http://127.0.0.1:8000'
 
 function App() {
   const [connectionStatus, setConnectionStatus] = useState('Connecting...')
   const [lastUpdate, setLastUpdate] = useState('--')
+
   const [cpuUsage, setCpuUsage] = useState('--')
   const [memoryUsage, setMemoryUsage] = useState('--')
 
+  const [pid, setPid] = useState('')
+  const [duration, setDuration] = useState('10')
 
+  const [monitoredPid, setMonitoredPid] = useState('')
+  const [monitorError, setMonitorError] = useState('')
+
+  const [profiling, setProfiling] = useState(false)
+  const [profilingStatus, setProfilingStatus] = useState('')
+  const [reportUrl, setReportUrl] = useState('')
+  const [reportError, setReportError] = useState('')
+
+  // Live system and process monitoring
   useEffect(() => {
-    const socket = new WebSocket('ws://127.0.0.1:8000/ws/live')
+    const url = monitoredPid
+      ? `${API_URL.replace('http', 'ws')}/ws/live?pid=${monitoredPid}`
+      : 'ws://127.0.0.1:8000/ws/live'
 
-    socket.onopen = () => setConnectionStatus('Connected')
+    const socket = new WebSocket(url)
+
+    setConnectionStatus('Connecting...')
+    setCpuUsage('--')
+    setMemoryUsage('--')
+    setMonitorError('')
+
+    socket.onopen = () => {
+      setConnectionStatus('Connected')
+    }
 
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data)
+
+      if (data.status === 'error') {
+        setMonitorError(data.message)
+        setConnectionStatus('Monitoring error')
+        socket.close()
+        return
+      }
+
       setLastUpdate(data.timestamp)
       setCpuUsage(data.cpu_percent.toFixed(1))
       setMemoryUsage(data.memory_mb.toFixed(2))
     }
 
-    socket.onclose = () => setConnectionStatus('Disconnected')
+    socket.onclose = () => {
+      setConnectionStatus((current) =>
+        current === 'Monitoring error'
+          ? current
+          : 'Disconnected'
+      )
+    }
 
-    socket.onerror = () => setConnectionStatus('Connection error')
+    socket.onerror = () => {
+      setConnectionStatus('Connection error')
+    }
 
     return () => socket.close()
-  }, [])
+  }, [monitoredPid])
 
-  
-    // Keep all your existing dashboard JSX here
+  // Validate and start live monitoring
+  const handleStartMonitoring = () => {
+    const processId = Number(pid)
+
+    if (!Number.isInteger(processId) || processId <= 0) {
+      setMonitorError('Enter a valid positive process ID.')
+      return
+    }
+
+    setMonitorError('')
+    setMonitoredPid(String(processId))
+  }
+
+  // Stop monitoring and return to system metrics
+  const handleStopMonitoring = () => {
+    setMonitoredPid('')
+    setPid('')
+    setMonitorError('')
+  }
+
+  // Start actual Python profiling through FastAPI
+  const handleStartProfiling = async () => {
+    const processId = Number(pid)
+    const profileDuration = Number(duration)
+
+    if (!Number.isInteger(processId) || processId <= 0) {
+      setReportError('Enter a valid process ID.')
+      return
+    }
+
+    if (
+      !Number.isInteger(profileDuration) ||
+      profileDuration < 1 ||
+      profileDuration > 300
+    ) {
+      setReportError('Duration must be between 1 and 300 seconds.')
+      return
+    }
+
+    setProfiling(true)
+    setProfilingStatus('Profiling is running...')
+    setReportError('')
+    setReportUrl('')
+
+    try {
+      const response = await fetch(`${API_URL}/profile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          pid: processId,
+          duration: profileDuration,
+          flamegraph: true,
+          output_file: 'api_profile.html',
+          async_aware: false,
+          async_mode: 'all',
+          native: false
+        })
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || 'Profiling request failed.'
+        )
+      }
+
+      if (!data.success || !data.output_file) {
+        throw new Error(
+          data.stderr ||
+          data.stdout ||
+          'Profiler could not generate the report.'
+        )
+      }
+
+      const url =
+        `${API_URL}/reports/${encodeURIComponent(data.output_file)}`
+
+      setReportUrl(url)
+      setProfilingStatus('Profiling completed successfully!')
+    } catch (error) {
+      setProfilingStatus('Profiling failed.')
+      setReportError(error.message)
+    } finally {
+      setProfiling(false)
+    }
+  }
+
   return (
     <div className="dashboard">
+
       <aside className="sidebar">
         <h2 className="logo">⚡ TachyonPulse</h2>
 
@@ -50,14 +181,16 @@ function App() {
       </aside>
 
       <main className="main-content">
+
         <header className="topbar">
           <div>
             <h1>Dashboard</h1>
             <p>Monitor application performance in real time.</p>
           </div>
+
           <div className="connection">
             <span className="status-dot"></span>
-            {connectionStatus} 
+            {connectionStatus}
           </div>
         </header>
 
@@ -66,76 +199,211 @@ function App() {
             <h2>Welcome to TachyonPulse</h2>
             <p>Production profiling and performance insights.</p>
           </div>
-          <button className="profile-button">＋ New Profile</button>
+
+          <button
+            className="profile-button"
+            onClick={() => {
+              document.getElementById('pid-input')?.focus()
+            }}
+          >
+            + New Profile
+          </button>
         </section>
 
+        {/* Live metrics */}
         <section className="stats-grid">
+
           <div className="stat-card">
             <p>CPU Usage</p>
             <h2>{cpuUsage} %</h2>
-            <span>Live system CPU usage</span>
+            <span>
+              {monitoredPid
+                ? `Process PID: ${monitoredPid}`
+                : 'Live system CPU usage'}
+            </span>
           </div>
 
           <div className="stat-card">
             <p>Memory Usage</p>
             <h2>{memoryUsage} MB</h2>
-            <span>Live system memory usage</span>
+            <span>
+              {monitoredPid
+                ? `Process PID: ${monitoredPid}`
+                : 'Live system memory usage'}
+            </span>
           </div>
 
           <div className="stat-card">
             <p>Samples Collected</p>
-            <h2>0</h2>
-            <span>Profiling not started</span>
+            <h2>--</h2>
+            <span>Sample count not yet returned by API</span>
           </div>
 
           <div className="stat-card">
             <p>Active Processes</p>
-            <h2>0</h2>
-            <span>No process attached</span>
+            <h2>{monitoredPid ? '1' : '0'}</h2>
+            <span>
+              {monitoredPid
+                ? `Monitoring PID ${monitoredPid}`
+                : 'No process attached'}
+            </span>
           </div>
+
         </section>
 
+        {/* Profiling and monitoring */}
         <section className="content-grid">
+
           <div className="panel">
+
             <h3>Live Profiling</h3>
+
             <p className="panel-description">
               Attach the profiler to a running Python process.
             </p>
 
             <label>Process ID (PID)</label>
-            <input type="number" placeholder="Enter process ID" />
+
+            <input
+              id="pid-input"
+              type="number"
+              placeholder="Enter process ID"
+              value={pid}
+              min="1"
+              onChange={(e) => setPid(e.target.value)}
+            />
 
             <label>Profiling Duration (seconds)</label>
-            <input type="number" placeholder="10" defaultValue="10" />
 
-            <button className="start-button" disabled>
-              Start Profiling
+            <input
+              type="number"
+              min="1"
+              max="300"
+              value={duration}
+              onChange={(e) => setDuration(e.target.value)}
+            />
+
+            <button
+              className="start-button"
+              onClick={handleStartMonitoring}
+              disabled={!pid.trim() || Number(pid) <= 0}
+            >
+              Monitor Process
             </button>
+
+            {monitoredPid && (
+              <button
+                className="start-button"
+                onClick={handleStopMonitoring}
+              >
+                Stop Monitoring
+              </button>
+            )}
+
+            {monitorError && (
+              <p className="hint" style={{ color: 'red' }}>
+                {monitorError}
+              </p>
+            )}
+
+            <button
+              className="start-button"
+              onClick={handleStartProfiling}
+              disabled={profiling || !pid.trim() || Number(pid) <= 0}
+            >
+              {profiling ? 'Profiling...' : 'Start Profiling'}
+            </button>
+
+            {profilingStatus && (
+              <p className="hint">{profilingStatus}</p>
+            )}
+
+            {reportError && (
+              <p className="hint" style={{ color: 'red' }}>
+                {reportError}
+              </p>
+            )}
+
+            {reportUrl && (
+              <p className="hint">
+                <a
+                  href={reportUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open HTML Flamegraph Report
+                </a>
+              </p>
+            )}
+
             <p className="hint">
-              Backend connection will be added in the next stages.
+              Monitor live metrics or start a profiling session.
             </p>
+
           </div>
 
           <div className="panel">
+
             <h3>Performance Overview</h3>
+
             <p className="panel-description">
               Your profiling activity will appear here.
             </p>
+
             <div className="empty-state">
+
               <div className="empty-icon">⌁</div>
-              <h4>No profiling data yet</h4>
-              <p>Start a profiling session to view performance insights.</p>
+
+              <h4>
+                {reportUrl
+                  ? 'Flamegraph Generated'
+                  : monitoredPid
+                    ? 'Process Monitoring Active'
+                    : 'No profiling data yet'}
+              </h4>
+
+              <p>
+                {reportUrl
+                  ? 'Your profiling report is ready to open.'
+                  : monitoredPid
+                    ? `Collecting live metrics for PID ${monitoredPid}.`
+                    : 'Enter a process ID to begin monitoring.'}
+              </p>
+
             </div>
+
           </div>
+
         </section>
+
+        {/* Profiling report */}
+        {reportUrl && (
+          <section className="panel recent-panel">
+            <h3>Generated Profiling Report</h3>
+
+            <p className="panel-description">
+              Your HTML flamegraph has been generated.
+            </p>
+
+            <a
+              href={reportUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View Flamegraph
+            </a>
+          </section>
+        )}
 
         <section className="panel recent-panel">
           <h3>Recent Profiling Sessions</h3>
+
           <p className="panel-description">
             Your latest profiling reports will be listed here.
           </p>
+
           <div className="empty-state">
-            No profiling sessions available.
+            No profiling session history is stored yet.
           </div>
         </section>
 
@@ -143,6 +411,7 @@ function App() {
           TachyonPulse · Production Performance Profiler
           <p>Last updated: {lastUpdate}</p>
         </footer>
+
       </main>
     </div>
   )

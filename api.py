@@ -3,14 +3,15 @@ import os
 import subprocess
 import asyncio
 import psutil
-from fastapi import WebSocket, WebSocketDisconnect
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
 
 app = FastAPI(
     title="TachyonPulse API",
@@ -18,13 +19,28 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Allow React frontend to communicate with FastAPI
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
 BASE_DIR = Path(__file__).resolve().parent
+
 PYTHON315 = Path(r"C:\Python315\python.exe")
+
 PYTHON315_HOME = Path(
     r"C:\Users\nohit\AppData\Local\Programs\Python\Python315"
 )
 
 
+# Profiling request model
 class ProfileRequest(BaseModel):
     pid: int = Field(gt=0)
     duration: int = Field(default=10, ge=1, le=300)
@@ -35,6 +51,7 @@ class ProfileRequest(BaseModel):
     native: bool = False
 
 
+# Home endpoint
 @app.get("/")
 def home():
     return {
@@ -43,6 +60,7 @@ def home():
     }
 
 
+# Health endpoint
 @app.get("/health")
 def health():
     return {
@@ -52,6 +70,7 @@ def health():
     }
 
 
+# Start profiling endpoint
 @app.post("/profile")
 def start_profile(request: ProfileRequest):
 
@@ -92,7 +111,11 @@ def start_profile(request: ProfileRequest):
     ]
 
     if request.async_aware:
-        command.extend(["--async-aware", "--async-mode", request.async_mode])
+        command.extend([
+            "--async-aware",
+            "--async-mode",
+            request.async_mode
+        ])
 
     if request.native:
         command.append("--native")
@@ -110,13 +133,21 @@ def start_profile(request: ProfileRequest):
             timeout=request.duration + 45
         )
 
+        report_path = BASE_DIR / request.output_file
+
         return {
-            "success": result.returncode == 0,
+            "success": (
+                result.returncode == 0
+                and report_path.is_file()
+            ),
             "pid": request.pid,
             "duration": request.duration,
             "return_code": result.returncode,
             "output_file": (
-                request.output_file if result.returncode == 0 else None
+                request.output_file
+                if result.returncode == 0
+                and report_path.is_file()
+                else None
             ),
             "stdout": result.stdout,
             "stderr": result.stderr
@@ -133,26 +164,98 @@ def start_profile(request: ProfileRequest):
             status_code=500,
             detail=f"Unable to start profiler: {error}"
         )
+
+
+# View generated profiling reports
+@app.get("/reports/{filename}")
+def get_report(filename: str):
+
+    if (
+        Path(filename).name != filename
+        or not filename.lower().endswith(".html")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid report filename."
+        )
+
+    report_path = BASE_DIR / filename
+
+    if not report_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Profiling report not found."
+        )
+
+    return FileResponse(
+        path=report_path,
+        media_type="text/html",
+        filename=filename,
+        content_disposition_type="inline"
+    )
+
+
+# Real-time system and process monitoring
 @app.websocket("/ws/live")
-async def live_updates(websocket: WebSocket):
+async def live_updates(
+    websocket: WebSocket,
+    pid: int | None = None
+):
     await websocket.accept()
 
+    process = None
+
     try:
+        if pid is not None:
+            process = psutil.Process(pid)
+            process.cpu_percent(interval=None)
+
         while True:
-            cpu_usage = psutil.cpu_percent(interval=None)
-            memory = psutil.virtual_memory()
+
+            if process is not None:
+
+                cpu_percent = process.cpu_percent(interval=None)
+
+                memory = process.memory_info()
+
+                memory_mb = round(
+                    memory.rss / (1024 * 1024), 2
+                )
+
+                message = "Live process monitoring is active"
+
+            else:
+
+                cpu_percent = psutil.cpu_percent(interval=None)
+
+                memory = psutil.virtual_memory()
+
+                memory_mb = round(
+                    memory.used / (1024 * 1024), 2
+                )
+
+                message = "Live system monitoring is active"
 
             await websocket.send_json({
                 "status": "connected",
                 "service": "TachyonPulse",
-                "message": "Live system monitoring is active",
-                "cpu_percent": cpu_usage,
-                "memory_percent": memory.percent,
-                "memory_mb": round(memory.used / (1024 * 1024), 2),
+                "message": message,
+                "pid": pid,
+                "cpu_percent": cpu_percent,
+                "memory_mb": memory_mb,
                 "timestamp": datetime.now().isoformat()
             })
 
             await asyncio.sleep(2)
+
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        try:
+            await websocket.send_json({
+                "status": "error",
+                "message": f"Cannot monitor process with PID {pid}"
+            })
+        except WebSocketDisconnect:
+            pass
 
     except WebSocketDisconnect:
         print("WebSocket client disconnected.")
