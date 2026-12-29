@@ -3,6 +3,7 @@ import os
 import subprocess
 import asyncio
 import psutil
+import re
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,6 +39,35 @@ PYTHON315 = Path(r"C:\Python315\python.exe")
 PYTHON315_HOME = Path(
     r"C:\Users\nohit\AppData\Local\Programs\Python\Python315"
 )
+def extract_profile_stats(stdout: str):
+    stats = {
+        "samples_collected": None,
+        "sample_rate": None,
+        "error_rate": None,
+        "root_functions": None,
+        "unique_strings": None,
+    }
+
+    patterns = {
+        "samples_collected": r"Captured ([\d,]+) samples",
+        "sample_rate": r"Sample rate: ([\d,.]+) samples/sec",
+        "error_rate": r"Error rate: ([\d.]+)",
+        "root_functions": r"Flamegraph data: (\d+) root functions",
+        "unique_strings": r"(\d+) unique strings",
+    }
+
+    for key, pattern in patterns.items():
+        match = re.search(pattern, stdout)
+
+        if match:
+            value = match.group(1).replace(",", "")
+
+            if key in ("sample_rate", "error_rate"):
+                stats[key] = float(value)
+            else:
+                stats[key] = int(value)
+
+    return stats
 
 
 # Profiling request model
@@ -134,14 +164,17 @@ def start_profile(request: ProfileRequest):
         )
 
         report_path = BASE_DIR / request.output_file
+        profile_stats = extract_profile_stats(result.stdout)
 
         return {
             "success": (
                 result.returncode == 0
                 and report_path.is_file()
             ),
+
             "pid": request.pid,
             "duration": request.duration,
+            "statistics": profile_stats,
             "return_code": result.returncode,
             "output_file": (
                 request.output_file

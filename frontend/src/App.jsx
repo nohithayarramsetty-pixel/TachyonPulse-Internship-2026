@@ -21,6 +21,7 @@ function App() {
   const [profilingStatus, setProfilingStatus] = useState('')
   const [reportUrl, setReportUrl] = useState('')
   const [reportError, setReportError] = useState('')
+  const [profileStats, setProfileStats] = useState(null)
 
   // Live system and process monitoring
   useEffect(() => {
@@ -148,7 +149,7 @@ function App() {
 
       const url =
         `${API_URL}/reports/${encodeURIComponent(data.output_file)}`
-
+      setProfileStats(data.statistics)
       setReportUrl(url)
       setProfilingStatus('Profiling completed successfully!')
     } catch (error) {
@@ -235,8 +236,16 @@ function App() {
 
           <div className="stat-card">
             <p>Samples Collected</p>
-            <h2>--</h2>
-            <span>Sample count not yet returned by API</span>
+            <h2>
+              {profileStats
+                 ? profileStats.samples_collected.toLocaleString()
+                 : '--'}
+            </h2>
+            <span>
+              {profileStats
+                ? `${profileStats.sample_rate} samples/sec`
+                : 'Run a profiling session to collect samples'}
+            </span>
           </div>
 
           <div className="stat-card">
