@@ -111,6 +111,7 @@ function App() {
 
     setProfiling(true)
     setProfilingStatus('Profiling is running...')
+    setMonitoredPid(String(processId))
     setReportError('')
     setReportUrl('')
 
