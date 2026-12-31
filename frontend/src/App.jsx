@@ -22,6 +22,7 @@ function App() {
   const [reportUrl, setReportUrl] = useState('')
   const [reportError, setReportError] = useState('')
   const [profileStats, setProfileStats] = useState(null)
+  const [profilingSessions, setProfilingSessions] = useState([])
 
   // Live system and process monitoring
   useEffect(() => {
@@ -116,6 +117,9 @@ function App() {
     setReportUrl('')
 
     try {
+      // Generate a unique report filename for every session
+      const outputFile = `profile_${Date.now()}.html`
+
       const response = await fetch(`${API_URL}/profile`, {
         method: 'POST',
         headers: {
@@ -125,7 +129,7 @@ function App() {
           pid: processId,
           duration: profileDuration,
           flamegraph: true,
-          output_file: 'api_profile.html',
+          output_file: outputFile,
           async_aware: false,
           async_mode: 'all',
           native: false
@@ -150,8 +154,26 @@ function App() {
 
       const url =
         `${API_URL}/reports/${encodeURIComponent(data.output_file)}`
+
       setProfileStats(data.statistics)
       setReportUrl(url)
+
+      // Add successful profiling session to history
+      const newSession = {
+        id: Date.now(),
+        pid: processId,
+        duration: profileDuration,
+        samples: data.statistics?.samples_collected ?? 0,
+        sampleRate: data.statistics?.sample_rate ?? 0,
+        reportUrl: url,
+        timestamp: new Date().toLocaleString()
+      }
+
+      setProfilingSessions((previousSessions) => [
+        newSession,
+        ...previousSessions
+      ])
+
       setProfilingStatus('Profiling completed successfully!')
     } catch (error) {
       setProfilingStatus('Profiling failed.')
@@ -239,8 +261,8 @@ function App() {
             <p>Samples Collected</p>
             <h2>
               {profileStats
-                 ? profileStats.samples_collected.toLocaleString()
-                 : '--'}
+                ? profileStats.samples_collected.toLocaleString()
+                : '--'}
             </h2>
             <span>
               {profileStats
@@ -405,6 +427,7 @@ function App() {
           </section>
         )}
 
+        {/* Recent profiling sessions */}
         <section className="panel recent-panel">
           <h3>Recent Profiling Sessions</h3>
 
@@ -412,9 +435,54 @@ function App() {
             Your latest profiling reports will be listed here.
           </p>
 
-          <div className="empty-state">
-            No profiling session history is stored yet.
-          </div>
+          {profilingSessions.length === 0 ? (
+            <div className="empty-state">
+              No profiling session history is stored yet.
+            </div>
+          ) : (
+            <div className="session-list">
+
+              {profilingSessions.map((session) => (
+                <div
+                  className="session-card"
+                  key={session.id}
+                >
+                  <h4>Profiling Session</h4>
+
+                  <p>
+                    <strong>Process ID:</strong> {session.pid}
+                  </p>
+
+                  <p>
+                    <strong>Duration:</strong> {session.duration} seconds
+                  </p>
+
+                  <p>
+                    <strong>Samples:</strong>{' '}
+                    {Number(session.samples).toLocaleString()}
+                  </p>
+
+                  <p>
+                    <strong>Sampling Rate:</strong>{' '}
+                    {Number(session.sampleRate).toFixed(2)} samples/sec
+                  </p>
+
+                  <p>
+                    <strong>Completed:</strong> {session.timestamp}
+                  </p>
+
+                  <a
+                    href={session.reportUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open Flamegraph Report
+                  </a>
+                </div>
+              ))}
+
+            </div>
+          )}
         </section>
 
         <footer>
