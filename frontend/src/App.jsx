@@ -22,8 +22,21 @@ function App() {
   const [reportUrl, setReportUrl] = useState('')
   const [reportError, setReportError] = useState('')
   const [profileStats, setProfileStats] = useState(null)
-  const [profilingSessions, setProfilingSessions] = useState([])
-
+  const [profilingSessions, setProfilingSessions] = useState(() => {
+  try {
+    const savedSessions = localStorage.getItem('tachyonPulseProfilingSessions')
+    return savedSessions ? JSON.parse(savedSessions) : []
+  } catch {
+    return []
+  }
+})
+// Save profiling sessions whenever history changes
+useEffect(() => {
+  localStorage.setItem(
+    'tachyonPulseProfilingSessions',
+    JSON.stringify(profilingSessions)
+  )
+}, [profilingSessions])
   // Live system and process monitoring
   useEffect(() => {
     const url = monitoredPid
