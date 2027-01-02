@@ -189,3 +189,45 @@ These results help developers understand where their Python applications spend e
 TachyonPulse provides a practical approach to Python performance profiling by combining process monitoring, sampling, profiling statistics, and flamegraph visualization.
 
 The project demonstrates the integration of Python profiling capabilities with a FastAPI backend and a React-based dashboard to help developers analyze application performance.
+## 14. Testing and Validation – January 2, 2027
+
+The following tests were performed to validate the TachyonPulse profiler and dashboard.
+
+### 14.1 Profiling Duration Tests
+
+| Test Duration | Samples Captured | Result |
+|---|---:|---|
+| 5 seconds | 5,000 | Passed |
+| 10 seconds | 10,000 | Passed |
+| 15 seconds | 15,000 | Passed |
+
+All three tests successfully generated HTML flamegraph reports.
+
+### 14.2 Process Error Handling
+
+- Tested an invalid Process ID (999999).
+- Tested a process that had already stopped.
+- The profiler correctly detected both missing processes and displayed clear error messages.
+
+### 14.3 Python Syntax Validation
+
+Successfully compiled the following Python files using `py_compile`:
+
+- api.py
+- main.py
+- profiler.py
+- profile_workload.py
+- test_pid.py
+
+### 14.4 Frontend Production Build
+
+Executed `npm run build` successfully.
+
+- Build tool: Vite 8.4.4
+- Modules transformed: 17
+- Build time: 831 ms
+- Build result: Successful
+
+### 14.5 Version Control Verification
+
+Verified that the local main branch was synchronized with the remote GitHub repository and the working tree was clean before documenting these test results.
